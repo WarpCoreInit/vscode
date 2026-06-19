@@ -600,4 +600,65 @@ describe('OpenAIEndpoint - Reasoning Properties', () => {
 			expect(body.reasoning_effort).toBeUndefined();
 		});
 	});
+
+	describe('Ollama specific configurations', () => {
+		it('injects num_ctx in request body when vendor is ollama and max_context_window_tokens is set', () => {
+			const ollamaModelMetadata = {
+				...modelMetadata,
+				vendor: 'ollama',
+				capabilities: {
+					...modelMetadata.capabilities,
+					limits: {
+						...modelMetadata.capabilities.limits,
+						max_context_window_tokens: 8192
+					}
+				}
+			};
+			const endpoint = instaService.createInstance(OpenAIEndpoint,
+				ollamaModelMetadata,
+				'test-api-key',
+				'https://api.openai.com/v1/chat/completions');
+
+			const body = endpoint.createRequestBody(createTestOptions([]));
+			endpoint.interceptBody(body);
+			expect(body.num_ctx).toBe(8192);
+		});
+
+		it('does not inject num_ctx in request body when vendor is not ollama', () => {
+			const nonOllamaModelMetadata = {
+				...modelMetadata,
+				vendor: 'openai',
+				capabilities: {
+					...modelMetadata.capabilities,
+					limits: {
+						...modelMetadata.capabilities.limits,
+						max_context_window_tokens: 8192
+					}
+				}
+			};
+			const endpoint = instaService.createInstance(OpenAIEndpoint,
+				nonOllamaModelMetadata,
+				'test-api-key',
+				'https://api.openai.com/v1/chat/completions');
+
+			const body = endpoint.createRequestBody(createTestOptions([]));
+			endpoint.interceptBody(body);
+			expect(body.num_ctx).toBeUndefined();
+		});
+	});
+
+	describe('cloneWithTokenOverride', () => {
+		it('correctly clones model metadata and overrides max_prompt_tokens', () => {
+			const endpoint = instaService.createInstance(OpenAIEndpoint,
+				modelMetadata,
+				'test-api-key',
+				'https://api.openai.com/v1/chat/completions');
+
+			const cloned = endpoint.cloneWithTokenOverride(1024) as OpenAIEndpoint;
+			expect(cloned.modelMetadata.capabilities.limits?.max_prompt_tokens).toBe(1024);
+			// Check that other fields are deep cloned and preserved
+			expect(cloned.modelMetadata.id).toBe(modelMetadata.id);
+			expect(cloned.modelMetadata.capabilities.supports.thinking).toBe(true);
+		});
+	});
 });

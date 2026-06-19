@@ -19,6 +19,7 @@ interface OllamaModelInfoAPIResponse {
 	template: string;
 	capabilities: string[];
 	details: { family: string };
+	parameters?: string;
 	remote_model?: string;
 	model_info?: {
 		'general.basename': string;
@@ -146,14 +147,26 @@ export class OllamaLMProvider extends AbstractOpenAICompatibleLMProvider<OllamaC
 
 	private async _getOllamaModelInfo(ollamaBaseUrl: string, modelId: string): Promise<IChatModelInformation> {
 		const modelInfo = await this._fetchOllamaModelInformation(ollamaBaseUrl, modelId);
-		const contextWindow = modelInfo?.model_info?.[`${modelInfo.model_info['general.architecture']}.context_length`] ?? 32768;
-		const outputTokens = contextWindow < 4096 ? Math.floor(contextWindow / 2) : 4096;
+
+		let overrideContextWindow: number | undefined;
+		const paramsString = modelInfo?.parameters || '';
+		const numCtxMatch = paramsString.match(/num_ctx\s+(\d+)/);
+
+		if (numCtxMatch && numCtxMatch[1]) {
+			overrideContextWindow = parseInt(numCtxMatch[1], 10);
+		}
+
+		const architecture = modelInfo?.model_info?.['general.architecture'];
+		const nativeContext = architecture ? modelInfo?.model_info?.[`${architecture}.context_length`] : undefined;
+		const contextWindow = overrideContextWindow ?? nativeContext ?? 32768;
+
+		const outputTokens = contextWindow <= 4096 ? Math.floor(contextWindow / 2) : 4096;
 		const modelCapabilities = {
 			name: modelInfo?.model_info?.['general.basename'] ?? modelInfo.remote_model ?? modelId,
 			maxOutputTokens: outputTokens,
 			maxInputTokens: contextWindow - outputTokens,
-			vision: modelInfo.capabilities.includes('vision'),
-			toolCalling: modelInfo.capabilities.includes('tools')
+			vision: modelInfo?.capabilities?.includes('vision') ?? false,
+			toolCalling: modelInfo?.capabilities?.includes('tools') ?? false
 		};
 
 		return resolveModelInfo(modelId, this._name, this._knownModels, modelCapabilities);

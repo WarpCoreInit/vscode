@@ -125,6 +125,9 @@ export interface IEndpointBody {
 
 	/** ChatCompletions API for Anthropic models */
 	thinking_budget?: number;
+
+	/** Ollama-specific context window configuration parameter */
+	num_ctx?: number;
 }
 
 export interface IEndpointFetchOptions {
