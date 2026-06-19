@@ -17,6 +17,7 @@ import { IChatWebSocketManager } from '../../../platform/networking/node/chatWeb
 import { IExperimentationService } from '../../../platform/telemetry/common/nullExperimentationService';
 import { ITokenizerProvider } from '../../../platform/tokenizer/node/tokenizer';
 import { IInstantiationService } from '../../../util/vs/platform/instantiation/common/instantiation';
+import { deepClone, mixin } from '../../../util/vs/base/common/objects';
 
 function hydrateBYOKErrorMessages(response: ChatResponse): ChatResponse {
 	if (response.type === ChatFetchResponseType.Failed && response.streamError) {
@@ -344,6 +345,13 @@ export class OpenAIEndpoint extends ChatEndpoint {
 		}
 
 		if (body) {
+			if (this.modelMetadata.vendor.toLowerCase() === 'ollama') {
+				const numCtx = this.modelMetadata.capabilities.limits?.max_context_window_tokens;
+				if (numCtx) {
+					body['num_ctx'] = numCtx;
+				}
+			}
+
 			if (this.modelMetadata.capabilities.supports.thinking) {
 				delete body.temperature;
 				if (!this.useMessagesApi && !this.useResponsesApi) {
@@ -384,7 +392,13 @@ export class OpenAIEndpoint extends ChatEndpoint {
 	}
 
 	override cloneWithTokenOverride(modelMaxPromptTokens: number): IChatEndpoint {
-		const newModelInfo = { ...this.modelMetadata, maxInputTokens: modelMaxPromptTokens };
+		const newModelInfo = mixin(deepClone(this.modelMetadata), {
+			capabilities: {
+				limits: {
+					max_prompt_tokens: modelMaxPromptTokens
+				}
+			}
+		});
 		return this.instantiationService.createInstance(OpenAIEndpoint, newModelInfo, this._apiKey, this._modelUrl);
 	}
 
